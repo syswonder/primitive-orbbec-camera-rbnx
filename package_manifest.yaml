@@ -12,17 +12,20 @@
 #   CMD_INIT     -> on_init: light cfg validation, derive topic names.
 #   CMD_ACTIVATE -> on_activate: `ros2 launch orbbec_camera <launch_file>`,
 #                   wait for the first RGB frame (sentinel), atlas-declare
-#                   rgb + depth + camera_info ROS 2 topics.
-#   CMD_DEACTIVATE / CMD_SHUTDOWN -> kill orbbec subprocess (idempotent).
+#                   rgb + depth + camera_info ROS 2 topics, then subscribe
+#                   both streams for the snapshot RPCs.
+#   CMD_DEACTIVATE -> drop the snapshot subscriptions, kill the orbbec
+#                   subprocess; CMD_SHUTDOWN -> also stop the ROS context
+#                   (idempotent).
 #
 # camera_info is defined LOCALLY at
 # capabilities/primitive/camera/camera_info.v1.toml because the robonix
 # global tree ships rgb/depth/driver but not camera_info; codegen + atlas
 # merge package-level contracts automatically.
 #
-# Aspirational contracts (extrinsics, snapshot, depth_snapshot) are
-# intentionally NOT declared — manifest entries must correspond to real
-# declare_ros2_*/@cap.mcp handlers.
+# snapshot / depth_snapshot are MCP tools serving a JPEG frame to agents and
+# the web client; extrinsics stays intentionally undeclared — manifest entries
+# must correspond to real declare_ros2_*/@cap.mcp handlers.
 #
 # Config keys are documented in config.spec.
 manifestVersion: 1
@@ -33,7 +36,8 @@ package:
   description: >-
     Orbbec RGBD camera primitive — multi-model wrapper over the vendored
     OrbbecSDK_ROS2 driver with config-selected launch file (Dabai DCW,
-    Gemini 330-series), declaring rgb + depth + camera_info.
+    Gemini 330-series), declaring rgb + depth + camera_info topic streams
+    and JPEG camera/snapshot + camera/depth_snapshot MCP tools.
   license: Apache-2.0
   tags: [primitive, camera, orbbec, rgbd, ros2]
   maintainers:
@@ -56,3 +60,5 @@ capabilities:
   - name: robonix/primitive/camera/camera_info
     transport: ros2
     path: capabilities/primitive/camera/camera_info.v1.toml
+  - name: robonix/primitive/camera/snapshot
+  - name: robonix/primitive/camera/depth_snapshot

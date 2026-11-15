@@ -41,6 +41,21 @@ config:
   # Max wait for the first RGB frame in on_activate before failing.
   sentinel_timeout_s: 30.0
 
+  # int, default 640; 0 keeps the sensor resolution.
+  # Longest side fed to the camera/snapshot + camera/depth_snapshot MCP
+  # tools. Snapshots are for agents and the web client, not the skills'
+  # pixel-accurate path (that reads the rgb/depth topics directly).
+  snapshot_max_width: 640
+
+  # int, default 85; 1..100.
+  # JPEG quality for both snapshot tools.
+  snapshot_jpeg_quality: 85
+
+  # float, metres, default 3.0; must be > 0.
+  # depth_snapshot folds 0..this range into 8-bit grey (near = dark).
+  # Display-only: metric depth is not preserved in the JPEG.
+  snapshot_max_depth_m: 3.0
+
   # Topic-name overrides (rarely needed; derived from camera_name
   # otherwise):
   # rgb_topic:          /<camera_name>/color/image_raw

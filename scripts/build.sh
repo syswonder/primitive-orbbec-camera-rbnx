@@ -62,7 +62,9 @@ colcon build --symlink-install \
     --cmake-args -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 cd "$PKG"
 
-FLAGS=(--out-dir "$PKG/rbnx-build/codegen")
+# --mcp emits rbnx-build/codegen/robonix_mcp_types/, the typed dataclasses the
+# snapshot handlers annotate against (sensor_msgs_mcp.Image, std_msgs_mcp.Empty).
+FLAGS=(--mcp --out-dir "$PKG/rbnx-build/codegen")
 [[ "$CLEAN" == "1" ]] && FLAGS+=(--clean)
 echo "[orbbec_camera/build] rbnx codegen ${FLAGS[*]}"
 rbnx codegen -p "$PKG" "${FLAGS[@]}"

@@ -43,6 +43,21 @@ done
 # be installed too (a minimal /opt/ros ships none). Check it here so a fresh
 # machine fails at build, not at boot.
 command -v ros2 >/dev/null 2>&1 || _MISSING="${_MISSING} ros2cli(ros2-command)"
+# robonix_manifest.yaml's env exports RMW_IMPLEMENTATION into this build; rcl's
+# find_package then hard-fails ("Could not find ROS middleware implementation")
+# unless that middleware is installed. It is a deploy-level host prerequisite
+# (shared by every colcon build here), installed by the deployment's
+# setup-native-boot.sh — point there rather than at this package's deps.
+if [ -n "${RMW_IMPLEMENTATION:-}" ] && \
+   [ ! -d "/opt/ros/${ROS_DISTRO}/share/${RMW_IMPLEMENTATION}" ]; then
+    echo "[orbbec_camera/build] ERROR: RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION}" \
+         "is not installed" >&2
+    echo "[orbbec_camera/build] it is a deploy-level host dep (all colcon builds" \
+         "need it); run once in the deployment root while it is still checked out:" >&2
+    echo "[orbbec_camera/build]   sudo apt install ros-${ROS_DISTRO}-${RMW_IMPLEMENTATION//_/-}" >&2
+    echo "[orbbec_camera/build]   sudo bash setup-native-boot.sh   # installs it + the rmw_zenohd router" >&2
+    exit 1
+fi
 if [ -n "${_MISSING}" ]; then
     echo "[orbbec_camera/build] ERROR: missing ROS deps:${_MISSING}" >&2
     echo "[orbbec_camera/build] run once (needs sudo):" \

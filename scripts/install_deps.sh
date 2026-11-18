@@ -6,7 +6,9 @@
 # Native is the intended mode for this package (direct USB + host ROS graph;
 # see robonix docs architecture/multiplatform-deployment.md "适合 native").
 # On a minimal /opt/ros/humble (e.g. this Jetson) none of these are present;
-# rclcpp/sensor_msgs pull the rcl/rmw core in transitively. Idempotent —
+# rclcpp/sensor_msgs pull the rcl/rmw core in transitively. The deploy's
+# RMW (RMW_IMPLEMENTATION=rmw_zenoh_cpp) is a host prerequisite, not a camera
+# dep — it is installed by the deployment's setup-native-boot.sh. Idempotent —
 # apt skips already-installed packages.
 set -euo pipefail
 

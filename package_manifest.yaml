@@ -61,4 +61,11 @@ capabilities:
     transport: ros2
     path: capabilities/primitive/camera/camera_info.v1.toml
   - name: robonix/primitive/camera/snapshot
+    transport: grpc
   - name: robonix/primitive/camera/depth_snapshot
+    transport: grpc
+  # Full-resolution calibrated frame for the pick-stack detection service.
+  # Defined locally: the deployed Robonix catalog predates this contract.
+  - name: robonix/primitive/camera/calibrated_snapshot
+    transport: mcp
+    path: capabilities/primitive/camera/calibrated_snapshot.v1.toml

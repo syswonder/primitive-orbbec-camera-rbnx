@@ -1,0 +1,12 @@
+# Local definition of the pick-stack calibrated camera frame contract. The
+# deployed catalog only ships the preview snapshot pair; this one returns the
+# full-resolution, undistorted frame the detection service calibrates against.
+[contract]
+id = "robonix/primitive/camera/calibrated_snapshot"
+version = "1"
+kind = "primitive"
+idl = "pick_pilot/srv/Empty.srv"
+description = "On-demand full-resolution calibrated RGB frame with capture metadata."
+
+[mode]
+type = "rpc"

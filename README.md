@@ -21,7 +21,7 @@ Catalog name: `robonix.primitive.orbbec.camera`.
 All three snapshot tools share one persistent-subscription cache: the latest raw frame per stream is kept, JPEG encoding happens only when a call arrives, and a call older than one second is served by a one-shot re-read. `camera/rgb` / `camera/depth` remain the high-rate data plane for skills.
 
 - `snapshot` / `depth_snapshot` are the agent-facing previews (downscaled to `snapshot_max_width`, JPEG bytes in a `sensor_msgs/Image`). Pilot sees the RGB frame as vision input and the web client renders it; `depth_snapshot` folds metric depth into an 8-bit grey preview.
-- `calibrated_snapshot` is the pick-stack frame for the detection service: sensor resolution, never downscaled, optionally rectified with `undistort_k` / `undistort_d` (requires OpenCV), and returned as a JSON envelope (`camera_key`, `mime_type`, `jpeg_base64`, `captured_at_unix_s`, `age_s`, `frame_id`, `image_size`) so consumers know which calibration the pixels belong to.
+- `calibrated_snapshot` is the pick-stack frame for the detection service: sensor resolution, never downscaled, same-K-undistorted with the camera_info K/D (`cv2.undistort(img, K, D, newCameraMatrix=K)`, requires OpenCV), force re-encoded as JPEG, and returned as a JSON envelope (`camera_key`, `mime_type`, `jpeg_base64`, `captured_at_unix_s`, `age_s`, `frame_id`, `image_size`) so consumers know which calibration the pixels belong to.
 
 `extrinsics` stays undeclared until a real handler exists — per the packaging rules, manifest entries must correspond to real `declare_ros2_*/@cap.mcp(...)` handlers.
 
@@ -35,11 +35,12 @@ Boot this **before** any consumer of `primitive/camera/*`. In the deployed pick 
 
 When `rbnx boot` invokes Init it passes the manifest's `config:` block as JSON. The lifecycle then runs:
 
-1. `CMD_INIT`: parse and validate cfg (camera name, resolution / fps, `depth_registration`, USB pin, sentinel timeout);
+1. `CMD_INIT`: parse and validate cfg (camera name, resolution / fps, `depth_registration`, USB pin, sentinel timeout, `expected_camera_key`);
 2. `CMD_ACTIVATE`: spawn `ros2 launch orbbec_camera <launch_file> …`;
-3. wait for the first `sensor_msgs/Image` on the configured RGB topic (sentinel);
-4. declare `primitive/camera/{rgb, depth, camera_info}` on atlas;
-5. subscribe both streams so the snapshot RPCs serve the latest frame.
+3. wait for the first `sensor_msgs/Image` and `sensor_msgs/CameraInfo` on the configured RGB topics (sentinel);
+4. derive the camera fingerprint from the actual device (driver-log serial/format, camera_info K/D, image size, processing mode) and compare it with `expected_camera_key` — mismatch returns `state="error"` with the actual fingerprint and kills the driver;
+5. declare `primitive/camera/{rgb, depth, camera_info}` on atlas;
+6. subscribe both streams so the snapshot RPCs serve the latest frame.
 
 The snapshot MCP tools are declared at startup (before `CMD_INIT`), the same
 way every Robonix provider advertises its capabilities; until the camera is
@@ -94,10 +95,11 @@ snapshot_max_width: 640           # preview snapshots downscale to this width; 0
 snapshot_jpeg_quality: 85         # preview JPEG quality, 1..100
 snapshot_max_depth_m: 3.0         # depth preview: 0..this range → 8-bit grey (near = dark)
 # Calibrated frame (camera/calibrated_snapshot, pick stack):
-calibrated_camera_key: ""         # must equal the deployment calibration's camera_key
-calibrated_jpeg_quality: 95       # 1..100; this frame always keeps the sensor resolution
-# undistort_k: [[fx, 0, cx], [0, fy, cy], [0, 0, 1]]  # optional rectification, applied to
-# undistort_d: [k1, k2, p1, p2, k3]                  # calibrated_snapshot only
+expected_camera_key: ""          # required; SHA-256 fingerprint of the actual device mode
+                                 # (serial + stream format + camera_info K/D + WxH +
+                                 # processing "undistorted-sameK-v1"); must equal
+                                 # camera_key in config/grasp/calibration.json
+calibrated_jpeg_quality: 95      # 1..100; this frame always keeps the sensor resolution
 # Topic-name overrides (rarely needed):
 # rgb_topic:          /<camera_name>/color/image_raw
 # depth_topic:        /<camera_name>/depth/image_raw
@@ -116,7 +118,7 @@ ROBONIX_ATLAS=127.0.0.1:50051 \
     bash scripts/start.sh                       # registers, awaits Init
 ```
 
-To drive the lifecycle manually (without `rbnx boot`), call the camera's `Driver` service with `CMD_INIT` and a config JSON, then call `CMD_ACTIVATE`. Init only validates configuration; Activate returns after the first RGB frame is observed and the three topic streams are declared.
+To drive the lifecycle manually (without `rbnx boot`), call the camera's `Driver` service with `CMD_INIT` and a config JSON, then call `CMD_ACTIVATE`. Init only validates configuration; Activate returns after the first RGB frame + CameraInfo is observed, the camera fingerprint matches `expected_camera_key`, and the three topic streams are declared.
 
 ## Verification
 

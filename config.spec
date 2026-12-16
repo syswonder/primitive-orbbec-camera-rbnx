@@ -56,18 +56,17 @@ config:
   # Display-only: metric depth is not preserved in the JPEG.
   snapshot_max_depth_m: 3.0
 
-  # string, default "". Camera key reported by the calibrated_snapshot MCP
-  # contract; must equal the deployment calibration's camera_key.
-  # calibrated_camera_key: "..."
-
-  # list[list[float]] 3x3 + list[float], optional. Rectification applied to
-  # calibrated_snapshot only (the preview snapshot stays raw). Omit for no
-  # undistortion; the planar hand-eye matrix must be solved on the same mode.
-  # undistort_k: [[fx, 0, cx], [0, fy, cy], [0, 0, 1]]
-  # undistort_d: [k1, k2, p1, p2, k3]
+  # string, required. SHA-256 hex fingerprint of the calibrated camera mode.
+  # At activation the camera derives the fingerprint from the actual device
+  # (driver-reported serial + color stream format, camera_info K/D, image
+  # width/height, processing "undistorted-sameK-v1"), compares it with this
+  # value, and fails activation on mismatch (the Err reports the actual
+  # fingerprint). It must equal camera_key in calibration.json.
+  expected_camera_key: ""
 
   # int, 1..100, default 95. JPEG quality for calibrated_snapshot. This
-  # contract always keeps the sensor resolution (max_width is not applied).
+  # contract always keeps the sensor resolution, applies same-K undistortion
+  # with the camera_info K/D (requires OpenCV), and force re-encodes the JPEG.
   # calibrated_jpeg_quality: 95
 
   # Topic-name overrides (rarely needed; derived from camera_name

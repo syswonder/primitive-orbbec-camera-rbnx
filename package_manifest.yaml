@@ -47,12 +47,11 @@ package:
 build: bash scripts/build.sh
 start: bash scripts/start.sh
 
-# Transport per capability, matching each contract's [mode]: the driver is an
-# rpc lifecycle interface, the other three are topic_out streams. Without it
-# rbnx boot warns and no consumer can tell how to reach the data.
+# Transport per capability, matching each contract's [mode]: rgb/depth/camera_info
+# are ros2 topic_out streams, and the snapshot tools (snapshot/depth_snapshot/
+# calibrated_snapshot) are MCP. The lifecycle driver is the shared
+# robonix/lifecycle/driver contract, selected automatically when omitted.
 capabilities:
-  - name: robonix/primitive/camera/driver
-    transport: grpc
   - name: robonix/primitive/camera/rgb
     transport: ros2
   - name: robonix/primitive/camera/depth
@@ -61,4 +60,9 @@ capabilities:
     transport: ros2
     path: capabilities/primitive/camera/camera_info.v1.toml
   - name: robonix/primitive/camera/snapshot
+    transport: mcp
   - name: robonix/primitive/camera/depth_snapshot
+    transport: mcp
+  - name: robonix/primitive/camera/calibrated_snapshot
+    transport: mcp
+    path: capabilities/primitive/camera/calibrated_snapshot.v1.toml

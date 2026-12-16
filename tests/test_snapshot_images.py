@@ -14,7 +14,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from orbbec_camera.images import to_jpeg  # noqa: E402
+from orbbec_camera.images import calibrated_jpeg, to_jpeg  # noqa: E402
 
 
 def image_msg(array: np.ndarray, encoding: str, step: int | None = None):
@@ -109,6 +109,47 @@ class ToJpegTest(unittest.TestCase):
                     height=1, width=1, encoding="yuv422", step=2, data=b"\x00\x00"
                 )
             )
+
+    def test_calibrated_jpeg_undistorts_and_reencodes(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        arr = np.zeros((8, 8, 3), np.uint8)
+        arr[:, :] = (10, 200, 30)  # RGB green
+        msg = image_msg(arr, "rgb8")
+        jpeg, width, height = calibrated_jpeg(
+            msg,
+            k=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            d=[0.0, 0.0, 0.0, 0.0, 0.0],
+            quality=95,
+        )
+        self.assertEqual((width, height), (8, 8))
+        im = decode(jpeg).convert("RGB")
+        r, g, b = im.getpixel((4, 4))
+        self.assertGreater(g, 150)
+        self.assertLess(r, 60)
+        self.assertLess(b, 80)
+
+    def test_calibrated_jpeg_force_reencodes_mjpeg(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        src = Image.new("RGB", (8, 8), (10, 200, 30))
+        buf = io.BytesIO()
+        src.save(buf, format="JPEG", quality=100)
+        msg = SimpleNamespace(
+            height=8, width=8, encoding="mjpeg", step=0, data=buf.getvalue()
+        )
+        jpeg, width, height = calibrated_jpeg(
+            msg,
+            k=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            d=[0.0, 0.0, 0.0, 0.0, 0.0],
+            quality=40,
+        )
+        self.assertEqual((width, height), (8, 8))
+        self.assertNotEqual(jpeg, buf.getvalue())
 
 
 if __name__ == "__main__":

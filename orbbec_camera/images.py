@@ -74,6 +74,60 @@ def to_jpeg(
     return buf.getvalue(), image.width, image.height
 
 
+def calibrated_jpeg(
+    msg,
+    *,
+    k,
+    d,
+    quality: int = 95,
+) -> tuple[bytes, int, int]:
+    """Undistort (same-K) and force-encode one Image message as JPEG.
+
+    Mirrors the calibration tool: ``cv2.undistort(image, K, D)`` keeps the
+    original intrinsics as ``newCameraMatrix``. The result is always decoded
+    and re-encoded (never passed through), so ``quality`` and the
+    ``undistorted-sameK-v1`` processing mode both apply.
+    """
+    try:
+        import cv2
+    except ImportError as exc:
+        raise RuntimeError(
+            "OpenCV (cv2) is required for calibrated_snapshot"
+        ) from exc
+
+    width = int(msg.width)
+    height = int(msg.height)
+    if width <= 0 or height <= 0:
+        raise ValueError(f"invalid image size {width}x{height}")
+    encoding = str(msg.encoding or "").lower()
+
+    if encoding in _PASSTHROUGH:
+        bgr = cv2.imdecode(
+            np.frombuffer(bytes(msg.data), np.uint8), cv2.IMREAD_COLOR
+        )
+        if bgr is None:
+            raise ValueError("could not decode the camera frame")
+    else:
+        pixels = _pixels(msg, encoding, width, height, 3.0)
+        # _pixels returns RGB for every colour encoding; OpenCV wants BGR.
+        bgr = (
+            np.ascontiguousarray(pixels[:, :, ::-1])
+            if pixels.ndim == 3
+            else np.ascontiguousarray(pixels)
+        )
+
+    camera_matrix = np.asarray(k, dtype=np.float64).reshape(3, 3)
+    dist_coeffs = np.asarray(d, dtype=np.float64).reshape(-1)
+    image = cv2.undistort(bgr, camera_matrix, dist_coeffs, None, camera_matrix)
+    ok, encoded = cv2.imencode(
+        ".jpg", image,
+        [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)],
+    )
+    if not ok:
+        raise RuntimeError("could not encode the calibrated frame")
+    return encoded.tobytes(), int(image.shape[1]), int(image.shape[0])
+
+
 def _pixels(
     msg, encoding: str, width: int, height: int, max_depth_m: float
 ) -> np.ndarray:

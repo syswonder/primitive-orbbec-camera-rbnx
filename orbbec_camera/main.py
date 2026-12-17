@@ -84,8 +84,11 @@ import signal
 import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Optional
+
+import numpy as np
 
 from robonix_api import Primitive, Ok, Err
 from robonix_api.tool import mcp_contract
@@ -98,7 +101,8 @@ import std_msgs_mcp  # noqa: E402
 from sensor_msgs_mcp import Image as McpImage  # noqa: E402
 from std_msgs_mcp import Empty  # noqa: E402
 
-from .images import calibrated_jpeg, to_jpeg  # noqa: E402
+from .images import calibrated_jpeg, calibrated_rgb, to_jpeg  # noqa: E402
+from camera_mcp import Capture_Request  # noqa: E402
 from pick_pilot_mcp import Empty_Request, Empty_Response  # noqa: E402
 
 logging.basicConfig(
@@ -794,6 +798,91 @@ def calibrated_snapshot(msg: Empty_Request) -> Empty_Response:
     try:
         return Empty_Response(
             ok=True, message="", result_json=json.dumps(_calibrated_frame())
+        )
+    except Exception as exc:  # noqa: BLE001
+        return Empty_Response(ok=False, message=str(exc), result_json="{}")
+
+
+def _capture_sample() -> dict[str, Any]:
+    """Build one calibrated camera/capture sample from the latest RGB frame."""
+    cfg = _resolved_cfg or {}
+    if not _rgb_topic:
+        raise RuntimeError("camera is not activated; no RGB stream yet")
+    if not _calibrated_intrinsics:
+        raise RuntimeError(
+            "camera intrinsics unavailable; activation did not capture camera_info"
+        )
+    if not _camera_key:
+        raise RuntimeError("camera_key unavailable; activation did not verify it")
+    with _snapshot_lock:
+        frame = _snapshot_frames.get("rgb")
+    if frame is None or time.monotonic() - frame["at"] > SNAPSHOT_MAX_AGE_S:
+        frame = _on_frame("rgb", _read_one_frame(_rgb_topic, "rgb"))
+
+    msg = frame["msg"]
+    rgb, width, height = calibrated_rgb(
+        msg,
+        k=_calibrated_intrinsics["k"],
+        d=_calibrated_intrinsics["d"],
+    )
+    header = getattr(msg, "header", None)
+    stamp = getattr(header, "stamp", None)
+    captured_at = (
+        float(stamp.sec) + float(stamp.nanosec) / 1e9 if stamp is not None else 0.0
+    )
+    if captured_at <= 0:
+        captured_at = time.time() - (time.monotonic() - frame["at"])
+    frame_id = str(getattr(header, "frame_id", "") or "")
+    time_header = {
+        "frame_id": frame_id,
+        "stamp": {
+            "sec": int(captured_at),
+            "nanosec": int((captured_at - int(captured_at)) * 1e9),
+        },
+    }
+    return {
+        "sensor_id": str(cfg.get("camera_name", "camera")),
+        "sample_id": uuid.uuid4().hex,
+        "calibration_revision": _camera_key,
+        "images": {
+            "rgb": {
+                "header": time_header,
+                "height": height,
+                "width": width,
+                "encoding": "rgb8",
+                "is_bigendian": 0,
+                "step": width * 3,
+                "data": base64.b64encode(rgb).decode("ascii"),
+            },
+            "depth": {},
+        },
+        "depth_valid": False,
+        "camera_info": {
+            "header": time_header,
+            "height": height,
+            "width": width,
+            "distortion_model": "plumb_bob",
+            "d": np.asarray(_calibrated_intrinsics["d"], dtype=float).reshape(-1).tolist(),
+            "k": np.asarray(_calibrated_intrinsics["k"], dtype=float).reshape(-1).tolist(),
+            "r": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            "p": [],
+            "binning_x": 0,
+            "binning_y": 0,
+            "roi": {"x_offset": 0, "y_offset": 0, "height": 0, "width": 0, "do_rectify": False},
+        },
+        "timestamp_uncertainty_s": 0.05,
+        "age_s": max(0.0, time.time() - captured_at),
+    }
+
+
+@_register_mcp_unstructured("robonix/primitive/camera/capture")
+def capture(msg: Capture_Request) -> Empty_Response:
+    """Capture one rectified RGB frame with matching calibration and timestamp."""
+    try:
+        if bool(msg.require_depth):
+            raise RuntimeError("depth capture is not enabled in this deployment")
+        return Empty_Response(
+            ok=True, message="", result_json=json.dumps(_capture_sample())
         )
     except Exception as exc:  # noqa: BLE001
         return Empty_Response(ok=False, message=str(exc), result_json="{}")

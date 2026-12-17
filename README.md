@@ -15,13 +15,15 @@ Catalog name: `robonix.primitive.orbbec.camera`.
 | `robonix/primitive/camera/snapshot`     | rpc        | MCP       | `snapshot` tool — latest RGB frame as JPEG (sensor_msgs/Image) |
 | `robonix/primitive/camera/depth_snapshot` | rpc      | MCP       | `depth_snapshot` tool — depth as 8-bit grey JPEG (preview only) |
 | `robonix/primitive/camera/calibrated_snapshot` | rpc | MCP      | `calibrated_snapshot` tool — full-resolution RGB, optional undistortion; JSON with `jpeg_base64` + capture metadata |
+| `robonix/primitive/camera/capture` | rpc        | MCP       | `capture` tool — rectified RGB8 `sensor_msgs/Image`, matching `CameraInfo`, timestamp and calibration revision (depth is rejected when disabled) |
 
-`camera_info` and `calibrated_snapshot` are **package-locally defined** (see `capabilities/primitive/camera/*.v1.toml`) because the robonix global tree does not ship them yet; codegen + atlas merge package-level capabilities automatically. Consumers use `camera_info` to synchronize RGB frames and, when depth is enabled, to back-project detections. The current deploy disables depth (`depth_width: 0`) and maps bbox pixels through the calibrated planar hand-eye matrix instead.
+`camera_info`, `calibrated_snapshot` and `capture` are **package-locally defined** (see `capabilities/primitive/camera/*.v1.toml`) because the robonix global tree does not ship them yet; codegen + atlas merge package-level capabilities automatically. Consumers use `camera_info` to synchronize RGB frames and, when depth is enabled, to back-project detections. The current deploy disables depth (`depth_width: 0`) and maps bbox pixels through the calibrated planar hand-eye matrix instead.
 
 All three snapshot tools share one persistent-subscription cache: the latest raw frame per stream is kept, JPEG encoding happens only when a call arrives, and a call older than one second is served by a one-shot re-read. `camera/rgb` / `camera/depth` remain the high-rate data plane for skills.
 
 - `snapshot` / `depth_snapshot` are the agent-facing previews (downscaled to `snapshot_max_width`, JPEG bytes in a `sensor_msgs/Image`). Pilot sees the RGB frame as vision input and the web client renders it; `depth_snapshot` folds metric depth into an 8-bit grey preview.
 - `calibrated_snapshot` is the pick-stack frame for the detection service: sensor resolution, never downscaled, same-K-undistorted with the camera_info K/D (`cv2.undistort(img, K, D, newCameraMatrix=K)`, requires OpenCV), force re-encoded as JPEG, and returned as a JSON envelope (`camera_key`, `mime_type`, `jpeg_base64`, `captured_at_unix_s`, `age_s`, `frame_id`, `image_size`) so consumers know which calibration the pixels belong to.
+- `capture` is the newer standard alias consumed by `object_detect_for_arm`: it returns the same full-resolution, same-K-undistorted RGB pixels as raw `rgb8` bytes with matching `camera_info`, acquisition stamp, `age_s`, `sample_id` and `calibration_revision`; requesting depth returns `ok=false` while this deploy has depth disabled.
 
 `extrinsics` stays undeclared until a real handler exists — per the packaging rules, manifest entries must correspond to real `declare_ros2_*/@cap.mcp(...)` handlers.
 

@@ -88,11 +88,37 @@ def calibrated_jpeg(
     and re-encoded (never passed through), so ``quality`` and the
     ``undistorted-sameK-v1`` processing mode both apply.
     """
+    image, width, height = _calibrated_bgr(msg, k=k, d=d)
+    import cv2
+
+    ok, encoded = cv2.imencode(
+        ".jpg", image,
+        [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)],
+    )
+    if not ok:
+        raise RuntimeError("could not encode the calibrated frame")
+    return encoded.tobytes(), width, height
+
+
+def calibrated_rgb(
+    msg,
+    *,
+    k,
+    d,
+) -> tuple[bytes, int, int]:
+    """Undistort (same-K) and return packed RGB8 bytes for camera/capture."""
+    image, width, height = _calibrated_bgr(msg, k=k, d=d)
+    rgb = np.ascontiguousarray(image[:, :, ::-1])
+    return rgb.tobytes(), width, height
+
+
+def _calibrated_bgr(msg, *, k, d):
+    """Undistort one Image message to a BGR uint8 array (same-K)."""
     try:
         import cv2
     except ImportError as exc:
         raise RuntimeError(
-            "OpenCV (cv2) is required for calibrated_snapshot"
+            "OpenCV (cv2) is required for calibrated camera images"
         ) from exc
 
     width = int(msg.width)
@@ -119,13 +145,7 @@ def calibrated_jpeg(
     camera_matrix = np.asarray(k, dtype=np.float64).reshape(3, 3)
     dist_coeffs = np.asarray(d, dtype=np.float64).reshape(-1)
     image = cv2.undistort(bgr, camera_matrix, dist_coeffs, None, camera_matrix)
-    ok, encoded = cv2.imencode(
-        ".jpg", image,
-        [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)],
-    )
-    if not ok:
-        raise RuntimeError("could not encode the calibrated frame")
-    return encoded.tobytes(), int(image.shape[1]), int(image.shape[0])
+    return image, int(image.shape[1]), int(image.shape[0])
 
 
 def _pixels(

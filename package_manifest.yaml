@@ -48,8 +48,8 @@ build: bash scripts/build.sh
 start: bash scripts/start.sh
 
 # Transport per capability, matching each contract's [mode]: rgb/depth/camera_info
-# are ros2 topic_out streams, and the snapshot tools (snapshot/depth_snapshot/
-# calibrated_snapshot) are MCP. The lifecycle driver is the shared
+# are ros2 topic_out streams, and the snapshot/capture tools (snapshot/
+# depth_snapshot/calibrated_snapshot/capture) are MCP. The lifecycle driver is the shared
 # robonix/lifecycle/driver contract, selected automatically when omitted.
 capabilities:
   - name: robonix/primitive/camera/rgb
@@ -66,3 +66,6 @@ capabilities:
   - name: robonix/primitive/camera/calibrated_snapshot
     transport: mcp
     path: capabilities/primitive/camera/calibrated_snapshot.v1.toml
+  - name: robonix/primitive/camera/capture
+    transport: mcp
+    path: capabilities/primitive/camera/capture.v1.toml
